@@ -9,14 +9,14 @@ A TUI for Soulseek, meant for servers and high-quality collections. [slskd](http
 - Individual tracks on their own tab, `space` shows what's inside an album, and your recent searches are kept
 - Puts what you download into your music library for you, with [beets](https://beets.io): it recognises each album, fixes its tags and files it in the right folder ([how](docs/library.md))
 - Choose what you share: browse your folders and switch each one on or off
-- In [nekozame colours](https://git.sr.ht/~purplekairi1312/nekozame-theme)
+- In [nekozame colours](https://git.softnoise.space/nekozame-theme/)
 
 ## Install
 
 One file: download yours from the [releases](https://github.com/purplekairi1312/nekozame-seek/releases) (GNU/Linux on x86-64 or ARM, macOS on Apple silicon), make it executable and put it in your PATH. Or build it with Rust:
 
 ```sh
-cargo install --git https://git.sr.ht/~purplekairi1312/nekozame-seek
+cargo install --git https://git.softnoise.space/nekozame-seek/
 ```
 
 Then, in slskd's `slskd.yml`, give it an API key (any long random text) that can search and download:

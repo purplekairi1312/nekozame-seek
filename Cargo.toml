@@ -3,7 +3,7 @@ name = "nekozame-seek"
 version = "2.0.0"
 description = "A TUI for Soulseek, meant for servers and high-quality collections"
 license = "GPL-3.0-or-later"
-repository = "https://git.sr.ht/~purplekairi1312/nekozame-seek"
+repository = "https://git.softnoise.space/nekozame-seek/"
 edition = "2024"
 
 [dependencies]
