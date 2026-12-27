@@ -9,6 +9,7 @@ A TUI for Soulseek, meant for servers and high-quality collections. [slskd](http
 - Individual tracks on their own tab, `space` shows what's inside an album, and your recent searches are kept
 - Puts what you download into your music library for you, with [beets](https://beets.io): it recognises each album, fixes its tags and files it in the right folder ([how](docs/library.md))
 - Choose what you share: browse your folders and switch each one on or off
+- Runs on the server; from another computer, `server = "user@host"` opens the same one over ssh ([how](#from-another-computer))
 - In [nekozame colours](https://git.softnoise.space/nekozame-theme/)
 
 ## Install
