@@ -39,6 +39,16 @@ api_key = "PUT-A-LONG-RANDOM-KEY-HERE"
 
 To have it put downloads in your library, see [docs/library.md](docs/library.md).
 
+## From another computer
+
+nekozame-seek runs on the server, next to slskd. To use it from another computer, install it there too and give it the server, in `~/.config/nekozame-seek/config.toml`:
+
+```toml
+server = "user@host"
+```
+
+It then opens the server's nekozame-seek over ssh, with the server's settings, downloads and library.
+
 ## License
 
 GPL-3.0-or-later.

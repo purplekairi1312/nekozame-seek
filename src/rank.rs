@@ -221,6 +221,7 @@ pub fn sort(entries: &mut [Entry], how: Sort) {
 }
 
 /// "24/96", "320k"
+#[cfg(test)]
 pub fn quality(e: &Entry) -> String {
     if e.lossless {
         format!("{}/{}", e.depth, khz(e.rate))

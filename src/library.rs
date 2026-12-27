@@ -128,7 +128,7 @@ pub fn beets(beet: &str, args: &[&str], path: &Path) -> bool {
 /// rest (and every soundtrack) waits in the library tab. what went, one line each
 pub fn organize(cfg: &crate::Config, api: &crate::api::Slskd) -> Result<Vec<String>, String> {
     let Some(beet) = &cfg.beets else {
-        return Err("putting downloads away needs beets: see docs/library.md".into());
+        return Err("beets not found".into());
     };
     if !cfg.downloads.is_dir() {
         return Err(format!("{} isn't here", cfg.downloads.display()));
@@ -140,7 +140,7 @@ pub fn organize(cfg: &crate::Config, api: &crate::api::Slskd) -> Result<Vec<Stri
             continue;
         }
         if beets(beet, &["import", "-q"], &path) {
-            out.push(format!("{}: in your library", path.display()));
+            out.push(format!("Imported {}", path.display()));
         }
     }
     Ok(out)

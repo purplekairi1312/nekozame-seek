@@ -42,12 +42,12 @@ enum Tab {
 }
 
 const TABS: [(Tab, &str); 6] = [
-    (Tab::Albums, "albums"),
-    (Tab::Tracks, "tracks"),
-    (Tab::Recent, "recent"),
-    (Tab::Downloads, "downloads"),
-    (Tab::Library, "library"),
-    (Tab::Sharing, "sharing"),
+    (Tab::Albums, "Albums"),
+    (Tab::Tracks, "Tracks"),
+    (Tab::Recent, "Recent"),
+    (Tab::Downloads, "Downloads"),
+    (Tab::Library, "Library"),
+    (Tab::Sharing, "Sharing"),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -158,11 +158,11 @@ pub fn run(cfg: Config, first: Option<String>) -> Result<(), String> {
             if let (Some(path), Some(beet)) = (app.beets_now.take(), app.cfg.beets.clone()) {
                 // beets asks its questions in the terminal: the screen is its until it's done
                 ratatui::restore();
-                println!("\nbeets, for {} (its questions are its own; nekozame-seek comes back after)\n", path.display());
+                println!("\nbeet import {}\n", path.display());
                 let ok = library::beets(&beet, &["import"], &path);
                 terminal = ratatui::init();
                 terminal.clear()?;
-                app.say(if ok { "beets put it in your library" } else { "it's still in downloads (beets skipped it, or you did)" }, !ok);
+                app.say(if ok { "Imported" } else { "Skipped" }, !ok);
                 app.load_library();
             }
             terminal.draw(|f| app.draw(f))?;
@@ -215,7 +215,7 @@ impl App {
                     self.focus = Focus::Table;
                     self.history_at = Some(Instant::now() + Duration::from_secs(2));
                 }
-                Msg::Started(Err(e), _) => self.say(format!("couldn't search: {e}"), true),
+                Msg::Started(Err(e), _) => self.say(format!("Search failed: {e}"), true),
                 Msg::Results(id, done, responses) => {
                     self.polling = false;
                     if self.sid.as_deref() == Some(id.as_str()) {
@@ -313,11 +313,11 @@ impl App {
     fn download(&mut self, e: Entry) {
         let files: Vec<(String, u64)> = e.files.iter().map(|f| (f.filename.clone(), f.size)).collect();
         let what = e.name.clone().unwrap_or_else(|| rank::title(&e));
-        let line = format!("downloading {what}: {:.1} MB, {} {}, from {} (d shows it)", e.mb, rank::quality(&e), e.format, e.user);
+        let line = format!("Downloading {what} from {}", e.user);
         let user = e.user.clone();
         self.background(move |api| match api.download(&user, &files) {
             Ok(()) => Msg::Note(line.clone(), false),
-            Err(err) => Msg::Note(format!("couldn't queue it: {err}"), true),
+            Err(err) => Msg::Note(format!("Download failed: {err}"), true),
         });
     }
 
@@ -387,10 +387,10 @@ impl App {
                 let (Some(p), Some(s)) = (here, self.shares.as_mut()) else { return };
                 match s.toggle(&p) {
                     Ok(what) => {
-                        self.say(format!("{what} (slskd is looking through your files again)"), false);
+                        self.say(what, false);
                         self.background(|api| match api.rescan() {
                             Ok(()) => Msg::Status(api.status()),
-                            Err(e) => Msg::Note(format!("slskd didn't look again: {e}"), true),
+                            Err(e) => Msg::Note(format!("Rescan failed: {e}"), true),
                         });
                     }
                     Err(e) => self.say(e, true),
@@ -526,7 +526,7 @@ impl App {
                 Tab::Recent => self.open_past(at),
                 Tab::Library => match (self.library_row(), self.cfg.beets.is_some()) {
                     (Some(i), true) => self.beets_now = Some(self.todo[i].path.clone()),
-                    (_, false) => self.say("putting downloads away needs beets: see docs/library.md", true),
+                    (_, false) => self.say("beets not found", true),
                     _ => {}
                 },
                 Tab::Downloads | Tab::Sharing => {}
@@ -572,9 +572,9 @@ impl App {
         // the search box
         let focused = self.focus == Focus::Search;
         let shown = if self.query.is_empty() && !focused {
-            Span::styled("search Soulseek: artist and album, or a song, then Enter (/ to type)", Style::default().fg(DIM))
+            Span::styled("Search", Style::default().fg(DIM))
         } else if self.query.is_empty() {
-            Span::styled("search Soulseek: artist and album, or a song, then Enter", Style::default().fg(DIM))
+            Span::styled("Search", Style::default().fg(DIM))
         } else {
             Span::raw(self.query.clone())
         };
@@ -593,20 +593,20 @@ impl App {
         let line = if let Some((t, bad, _)) = &self.toast {
             Span::styled(format!(" {t}"), Style::default().fg(if *bad { BUTTER } else { SOFT }).add_modifier(Modifier::BOLD))
         } else if self.sid.is_some() {
-            let counts = format!("{} albums and {} tracks", self.albums.len(), thousands(self.tracks.len() as u64));
+            let counts = format!("{} albums, {} tracks", self.albums.len(), thousands(self.tracks.len() as u64));
             let how = self.sort.describe();
             let typed = self.wanted.clone().unwrap_or_else(|| self.text.clone());
             let note = match &self.wanted {
-                Some(_) => format!(" (Soulseek won't search it whole, so: “{}”, then what matches)", self.text),
+                Some(_) => format!(", searched as “{}”", self.text),
                 None => String::new(),
             };
             Span::styled(
                 if self.searching {
-                    format!(" searching for “{typed}”… {counts} so far, {how}{note}")
+                    format!(" Searching “{typed}”: {counts}, {how}{note}")
                 } else if self.albums.is_empty() && self.tracks.is_empty() {
-                    format!(" nothing found for “{typed}”: try other words{note}")
+                    format!(" No results for “{typed}”{note}")
                 } else {
-                    format!(" {counts} for “{typed}”, {how}{note} · Enter downloads the one picked")
+                    format!(" “{typed}”: {counts}, {how}{note}")
                 },
                 Style::default().fg(SOFT),
             )
@@ -639,15 +639,17 @@ impl App {
 
         // the keys
         let keys: &[(&str, &str)] = match (self.focus, self.tab) {
-            (Focus::Search, _) => &[("Enter", "search"), ("↑ ↓", "recent searches"), ("Esc", "to the list"), ("ctrl+c", "quit")],
-            (_, Tab::Library) => &[("Enter", "beets, for this one"), ("x", "leave it"), ("a t r d h", "tabs"), ("/", "search"), ("q", "quit")],
-            (_, Tab::Sharing) => &[("space", "share / don't share"), ("Enter →", "open"), ("←", "up"), ("a t r d l", "tabs"), ("q", "quit")],
-            _ => &[("Enter", "download"), ("space", "what's inside"), ("b s f", "best / biggest / fastest"), ("a t r d l h", "tabs"), ("/", "search"), ("q", "quit")],
+            (Focus::Search, _) => &[("Enter", "Search"), ("↑ ↓", "History"), ("Esc", "Results"), ("Ctrl+C", "Quit")],
+            (_, Tab::Recent) => &[("Enter", "Open"), ("a t r d l h", "Tabs"), ("/", "Search"), ("q", "Quit")],
+            (_, Tab::Downloads) => &[("a t r d l h", "Tabs"), ("/", "Search"), ("q", "Quit")],
+            (_, Tab::Library) => &[("Enter", "Import"), ("x", "Skip"), ("a t r d h", "Tabs"), ("/", "Search"), ("q", "Quit")],
+            (_, Tab::Sharing) => &[("Space", "Share"), ("Enter →", "Open"), ("←", "Up"), ("a t r d l", "Tabs"), ("q", "Quit")],
+            _ => &[("Enter", "Download"), ("Space", "Files"), ("b s f", "Sort"), ("a t r d l h", "Tabs"), ("/", "Search"), ("q", "Quit")],
         };
         let mut spans = vec![Span::raw(" ")];
         for (k, what) in keys {
             spans.push(Span::styled(*k, Style::default().fg(PINK).add_modifier(Modifier::BOLD)));
-            spans.push(Span::styled(format!(" {what}   "), Style::default().fg(MUTED)));
+            spans.push(Span::styled(format!(": {what}   "), Style::default().fg(MUTED)));
         }
         f.render_widget(Paragraph::new(Line::from(spans)).style(Style::default().bg(DEEP)), footer);
     }
@@ -657,21 +659,17 @@ impl App {
         let s = |t: &str| Span::raw(t.to_string());
         let n = |t: &str| Span::styled(t.to_string(), Style::default().fg(SOFT));
         let text = vec![
-            Line::from(p("How it works")),
+            Line::from(p("Sort order")),
+            Line::from(vec![n("  1. "), s("Lossless")]),
+            Line::from(vec![n("  2. "), s("Bit depth")]),
+            Line::from(vec![n("  3. "), s("Sample rate")]),
+            Line::from(vec![n("  4. "), s("Size")]),
             Line::from(""),
-            Line::from(vec![s("  Type what you're looking for (artist and album, or a song) and press "), p("Enter"), s(".")]),
-            Line::from(""),
-            Line::from(vec![s("  Albums are on the "), p("albums"), s(" tab, single songs on "), p("tracks"), s(". Both come in best first:")]),
-            Line::from(vec![n("    1. "), s("lossless (FLAC, WAV…) before lossy (MP3…)")]),
-            Line::from(vec![n("    2. "), s("the highest bit depth: 32, then 24, then 16")]),
-            Line::from(vec![n("    3. "), s("the highest sample rate: 192 kHz, then 96, then 48, then 44.1")]),
-            Line::from(vec![n("    4. "), s("the biggest, counting only the music")]),
-            Line::from(""),
-            Line::from(vec![s("  "), p("★"), s(" marks the best one, already picked: "), p("Enter"), s(" downloads it (an album: all of it).")]),
-            Line::from(vec![s("  "), p("↑ ↓"), s(" to pick another, "), p("space"), s(" to see what's inside an album.")]),
-            Line::from(""),
-            Line::from(vec![s("  "), p("recent"), s(" has your past searches, "), p("downloads"), s(" what's coming, "), p("library"), s(" puts what's done in your library,")]),
-            Line::from(vec![s("  and "), p("sharing"), s(" is what others can download from you.")]),
+            Line::from(p("Keys")),
+            Line::from(vec![s("  "), p("Enter"), s(": Download")]),
+            Line::from(vec![s("  "), p("Space"), s(": Files")]),
+            Line::from(vec![s("  "), p("↑ ↓"), s(": Select")]),
+            Line::from(vec![s("  "), p("★"), s(": Best")]),
         ];
         f.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }).block(Block::default().style(Style::default().bg(BG))), area.inner(ratatui::layout::Margin { horizontal: 2, vertical: 1 }));
     }
@@ -690,7 +688,7 @@ impl App {
     }
 
     fn slot(e: &Entry) -> String {
-        if e.free { "now".into() } else { format!("{} in line", e.queue) }
+        if e.free { "Free".into() } else { e.queue.to_string() }
     }
 
     fn draw_albums(&mut self, f: &mut Frame, area: Rect) {
@@ -725,7 +723,7 @@ impl App {
             Constraint::Length(1), Constraint::Length(4), Constraint::Length(5), Constraint::Length(10),
             Constraint::Length(8), Constraint::Length(6), Constraint::Length(18), Constraint::Length(11), Constraint::Fill(1),
         ];
-        const H: &[&str] = &["", "bits", "kHz", "format", "size", "tracks", "from", "can start", "album"];
+        const H: &[&str] = &["", "Bits", "kHz", "Format", "Size", "Tracks", "User", "Queue", "Album"];
         f.render_stateful_widget(App::table(rows, H, w), list, &mut self.tables[0]);
         if let Some(area) = inside {
             let at = self.tables[0].selected().unwrap_or(0);
@@ -748,7 +746,7 @@ impl App {
                     })
                     .collect();
                 let w = vec![Constraint::Length(1), Constraint::Fill(1), Constraint::Length(4), Constraint::Length(5), Constraint::Length(6), Constraint::Length(10)];
-                const H: &[&str] = &["", "inside", "bits", "kHz", "length", "size"];
+                const H: &[&str] = &["", "File", "Bits", "kHz", "Length", "Size"];
                 let t = App::table(rows, H, w).style(Style::default().bg(DEEP).fg(WHITE)).block(Block::default().borders(Borders::TOP).border_style(Style::default().fg(PINK)));
                 f.render_widget(t, area);
             }
@@ -782,7 +780,7 @@ impl App {
             Constraint::Length(1), Constraint::Length(4), Constraint::Length(5), Constraint::Length(6), Constraint::Length(9),
             Constraint::Length(6), Constraint::Length(18), Constraint::Length(11), Constraint::Fill(3), Constraint::Fill(2),
         ];
-        const H: &[&str] = &["", "bits", "kHz", "format", "size", "length", "from", "can start", "track", "in"];
+        const H: &[&str] = &["", "Bits", "kHz", "Format", "Size", "Length", "User", "Queue", "Track", "Folder"];
         f.render_stateful_widget(App::table(rows, H, w), area, &mut self.tables[1]);
     }
 
@@ -799,7 +797,7 @@ impl App {
                 Row::new(vec![
                     x["searchText"].as_str().unwrap_or("").to_string(),
                     when,
-                    format!("{} users", x["responseCount"].as_u64().unwrap_or(0)),
+                    x["responseCount"].as_u64().unwrap_or(0).to_string(),
                     thousands(x["fileCount"].as_u64().unwrap_or(0)),
                 ])
             })
@@ -808,7 +806,7 @@ impl App {
             self.tables[2].select(Some(0));
         }
         let w = vec![Constraint::Fill(1), Constraint::Length(16), Constraint::Length(12), Constraint::Length(8)];
-        const H: &[&str] = &["search (Enter opens it again)", "when", "results from", "files"];
+        const H: &[&str] = &["Search", "Date", "Users", "Files"];
         f.render_stateful_widget(App::table(rows, H, w), area, &mut self.tables[2]);
     }
 
@@ -821,11 +819,11 @@ impl App {
                 let done: u64 = files.iter().map(|x| x["bytesTransferred"].as_u64().unwrap_or(0)).sum();
                 let mut states: Vec<String> = files
                     .iter()
-                    .map(|x| x["state"].as_str().unwrap_or("").rsplit(',').next().unwrap_or("").trim().to_lowercase())
+                    .map(|x| x["state"].as_str().unwrap_or("").rsplit(',').next().unwrap_or("").trim().to_string())
                     .collect();
                 states.sort();
                 states.dedup();
-                let state = if states == ["succeeded"] { "done".to_string() } else { states.join(", ") };
+                let state = if states == ["Succeeded"] { "Done".to_string() } else { states.join(", ") };
                 let dir = d["directory"].as_str().unwrap_or("");
                 let parts: Vec<&str> = dir.split(['\\', '/']).filter(|p| !p.is_empty()).collect();
                 rows.push(Row::new(vec![
@@ -838,22 +836,19 @@ impl App {
             }
         }
         let w = vec![Constraint::Fill(1), Constraint::Length(18), Constraint::Length(6), Constraint::Length(5), Constraint::Length(20)];
-        const H: &[&str] = &["album", "from", "tracks", "done", "state"];
+        const H: &[&str] = &["Album", "User", "Tracks", "Done", "State"];
         f.render_stateful_widget(App::table(rows, H, w), area, &mut self.tables[3]);
     }
 
     fn draw_sharing(&mut self, f: &mut Frame, area: Rect) {
         use crate::shares::State;
-        let [help, list] = Layout::vertical([Constraint::Length(2), Constraint::Min(3)]).areas(area);
+        let [help, list] = Layout::vertical([Constraint::Length(1), Constraint::Min(3)]).areas(area);
         let s = |t: &str| Span::styled(t.to_string(), Style::default().fg(MUTED));
         let p = |t: &str| Span::styled(t.to_string(), Style::default().fg(PINK).add_modifier(Modifier::BOLD));
         let text = match (&self.cfg.slskd_config, &self.share_dir) {
-            (None, _) => vec![Line::from(s(" set slskd_config in ~/.config/nekozame-seek/config.toml (on slskd's machine) to choose what you share here"))],
-            (_, None) => vec![Line::from(s(" nothing is shared yet, and no folder to start from"))],
-            (_, Some(dir)) => vec![
-                Line::from(vec![s(" what others can browse and download from you, in "), p(&dir.display().to_string())]),
-                Line::from(vec![s(" "), p("space"), s(": share it or not · "), p("Enter"), s(": open · "), p("←"), s(": up")]),
-            ],
+            (None, _) => vec![Line::from(s(" slskd.yml not found. Set slskd_config in ~/.config/nekozame-seek/config.toml"))],
+            (_, None) => vec![Line::from(s(" No shared folders"))],
+            (_, Some(dir)) => vec![Line::from(vec![s(" "), p(&dir.display().to_string())])],
         };
         f.render_widget(Paragraph::new(text), help);
         let rows: Vec<Row> = self
@@ -861,38 +856,28 @@ impl App {
             .iter()
             .map(|p| {
                 let (mark, what) = match self.shares.as_ref().map(|s| s.state(p)) {
-                    Some(State::Shared) => ("●", "shared"),
-                    Some(State::LeftOut) => ("○", "not shared"),
-                    Some(State::InLeftOut) => ("○", "not shared (its folder isn't)"),
-                    _ => ("·", "not shared"),
+                    Some(State::Shared) => ("●", "Shared"),
+                    Some(State::LeftOut) => ("○", "Not shared"),
+                    Some(State::InLeftOut) => ("○", "Parent not shared"),
+                    _ => ("·", "Not shared"),
                 };
                 Row::new(vec![mark.to_string(), p.file_name().unwrap_or_default().to_string_lossy().to_string(), what.to_string()])
             })
             .collect();
         let w = vec![Constraint::Length(1), Constraint::Fill(1), Constraint::Length(30)];
-        const H: &[&str] = &["", "folder", ""];
+        const H: &[&str] = &["", "Folder", ""];
         f.render_stateful_widget(App::table(rows, H, w), list, &mut self.tables[5]);
     }
 
     fn draw_library(&mut self, f: &mut Frame, area: Rect) {
-        let [help, list] = Layout::vertical([Constraint::Length(3), Constraint::Min(3)]).areas(area);
-        let p = |t: &str| Span::styled(t.to_string(), Style::default().fg(PINK).add_modifier(Modifier::BOLD));
+        let [help, list] = Layout::vertical([Constraint::Length(1), Constraint::Min(3)]).areas(area);
         let s = |t: &str| Span::styled(t.to_string(), Style::default().fg(MUTED));
         let text = if self.cfg.beets.is_none() {
-            vec![
-                Line::from(vec![s(" Putting downloads in your library needs "), p("beets"), s(": it matches them on MusicBrainz, fixes their tags")]),
-                Line::from(s(" and puts them where your library has them. Install it, and see docs/library.md.")),
-            ]
+            vec![Line::from(s(" beets not found. See docs/library.md"))]
         } else if !self.cfg.downloads.is_dir() {
-            vec![Line::from(s(" set downloads in ~/.config/nekozame-seek/config.toml (on the machine with the music)"))]
+            vec![Line::from(s(" Downloads folder not found. Set downloads in ~/.config/nekozame-seek/config.toml"))]
         } else {
-            vec![
-                Line::from(vec![
-                    Span::styled(format!(" {} finished downloads", self.todo.len()), Style::default().fg(WHITE).add_modifier(Modifier::BOLD)),
-                    s(" waiting for you (what beets is sure of goes by itself, with nekozame-seek organize)."),
-                ]),
-                Line::from(vec![s(" "), p("Enter"), s(": beets, for this one (it shows its match and asks you) · "), p("x"), s(": leave it")]),
-            ]
+            vec![Line::from(Span::styled(format!(" {} finished download{}", self.todo.len(), if self.todo.len() == 1 { "" } else { "s" }), Style::default().fg(WHITE).add_modifier(Modifier::BOLD)))]
         };
         f.render_widget(Paragraph::new(text), help);
         let rows: Vec<Row> = self
@@ -901,13 +886,13 @@ impl App {
             .map(|d| {
                 Row::new(vec![
                     d.path.file_name().unwrap_or_default().to_string_lossy().to_string(),
-                    if d.soundtrack { "soundtrack".to_string() } else { "album".to_string() },
+                    if d.soundtrack { "Soundtrack".to_string() } else { "Album".to_string() },
                     d.quality.clone(),
                 ])
             })
             .collect();
         let w = vec![Constraint::Fill(1), Constraint::Length(12), Constraint::Length(18)];
-        const H: &[&str] = &["download", "looks like", "quality"];
+        const H: &[&str] = &["Download", "Type", "Quality"];
         f.render_stateful_widget(App::table(rows, H, w), list, &mut self.tables[4]);
     }
 }

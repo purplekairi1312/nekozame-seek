@@ -13,21 +13,64 @@ use std::path::PathBuf;
 
 const HELP: &str = "nekozame-seek: a TUI for Soulseek, meant for servers and high-quality collections
 
-  nekozame-seek                 open it
-  nekozame-seek \"artist album\"  open it, searching straight away
-  nekozame-seek organize        hand finished downloads to beets, which puts away what
-                                it's sure of; the rest (and soundtracks) wait in the
-                                library tab. For a timer
+Usage:
+  nekozame-seek                 Open
+  nekozame-seek \"artist album\"  Open and search
+  nekozame-seek organize        Import finished downloads with beets (for a timer)
 
 Settings: ~/.config/nekozame-seek/config.toml
-  url = \"http://localhost:5030\"            slskd's address
-  api_key = \"...\"                          an slskd API key with the readwrite role
-  downloads = \"/path/to/slskd/downloads\"   for the library tab
-  slskd_config = \"/path/to/slskd.yml\"      for the sharing tab (~/slskd/app/slskd.yml if there)
-  slskd_paths = \"/music=/mnt/Music\"        slskd's paths=this machine's, if they differ
-  beets = \"beet\"                           beets puts downloads away (used when it's installed;
-                                           \"\" for never), see docs/library.md
+
+  On the server, next to slskd:
+    url = \"http://localhost:5030\"            slskd's address
+    api_key = \"...\"                          slskd API key, readwrite role
+    downloads = \"/path/to/slskd/downloads\"   Downloads folder
+    slskd_config = \"/path/to/slskd.yml\"      slskd's settings file
+    slskd_paths = \"/music=/mnt/Music\"        slskd's paths = this machine's
+    beets = \"beet\"                           beets command, \"\" for none
+
+  On another computer:
+    server = \"user@host\"                     Opens the server's nekozame-seek over ssh
 ";
+
+/// with `server = "user@host"` in the settings, this computer only shows the server's own
+/// nekozame-seek (over ssh): its settings, its downloads, its library. None when it isn't set
+fn server() -> Option<String> {
+    let home = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()));
+    let text = std::fs::read_to_string(home.join(".config/nekozame-seek/config.toml")).unwrap_or_default();
+    let t: toml::Table = text.parse().unwrap_or_default();
+    t.get("server").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+/// one word for the server's shell
+fn quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// the server's nekozame-seek, on this terminal; its exit code is ours
+fn on_server(server: &str, args: &[String]) -> ! {
+    // found where cargo and the release binary usually go, not only on the ssh PATH
+    let mut remote = String::from("PATH=\"$HOME/.local/bin:$HOME/.cargo/bin:$PATH\" COLORTERM=truecolor nekozame-seek");
+    for a in args {
+        remote.push(' ');
+        remote.push_str(&quote(a));
+    }
+    let status = std::process::Command::new("ssh").arg("-t").arg("-q").arg(server).arg(remote).status();
+    match status {
+        Ok(s) => {
+            let code = s.code().unwrap_or(1);
+            if code == 255 {
+                eprintln!("nekozame-seek: can't reach {server} over ssh");
+            } else if code == 127 {
+                eprintln!("nekozame-seek: nekozame-seek is not installed on {server}");
+            }
+            std::process::exit(code)
+        }
+        Err(e) => {
+            eprintln!("nekozame-seek: ssh: {e}");
+            std::process::exit(1)
+        }
+    }
+}
 
 pub struct Config {
     pub url: String,
@@ -84,6 +127,9 @@ fn main() {
     if args.first().is_some_and(|a| a == "-h" || a == "--help") {
         print!("{HELP}");
         return;
+    }
+    if let Some(server) = server() {
+        on_server(&server, &args);
     }
     if args.first().is_some_and(|a| a == "organize") {
         let cfg = config();

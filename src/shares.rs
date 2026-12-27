@@ -75,21 +75,21 @@ impl Shares {
             State::Shared => {
                 self.excluded.push(p.to_path_buf());
                 self.write()?;
-                Ok(format!("{name}: not shared any more"))
+                Ok(format!("{name}: Not shared"))
             }
             State::LeftOut => {
                 self.excluded.retain(|e| e != p);
                 self.write()?;
-                Ok(format!("{name}: shared again"))
+                Ok(format!("{name}: Shared"))
             }
             State::InLeftOut => {
                 let e = self.excluded.iter().find(|e| p.starts_with(e)).cloned().unwrap_or_default();
-                Err(format!("{name} is in {}, which isn't shared: share that first", e.display()))
+                Err(format!("{} is not shared", e.display()))
             }
             State::NotShared => {
                 self.shared.push(p.to_path_buf());
                 self.write()?;
-                Ok(format!("{name}: shared"))
+                Ok(format!("{name}: Shared"))
             }
         }
     }

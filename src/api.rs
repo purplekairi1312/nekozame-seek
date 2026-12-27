@@ -44,18 +44,18 @@ impl Slskd {
     pub fn status(&self) -> String {
         let app = match self.get("/application") {
             Ok(a) => a,
-            Err(e) => return format!("slskd isn't answering at {} ({e})", self.url),
+            Err(e) => return format!("Can't reach slskd at {}: {e}", self.url),
         };
         if app["server"]["isLoggedIn"].as_bool().unwrap_or(false) {
             format!(
-                "logged in as {} · sharing {} files",
+                "{} · {} files shared",
                 app["user"]["username"].as_str().unwrap_or("?"),
                 thousands(app["shares"]["files"].as_u64().unwrap_or(0))
             )
         } else {
             format!(
-                "not logged in to Soulseek ({}): slskd needs your login",
-                app["server"]["state"].as_str().unwrap_or("no login yet")
+                "Not logged in: {}",
+                app["server"]["state"].as_str().unwrap_or("Disconnected")
             )
         }
     }
